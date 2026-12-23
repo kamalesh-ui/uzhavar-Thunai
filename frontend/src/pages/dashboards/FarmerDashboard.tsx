@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
 import {
-  Calculator,
   Mic,
   ShieldCheck,
   Store,
@@ -13,12 +12,13 @@ import { useLanguage } from '../../contexts/LanguageContext';
 
 export function FarmerDashboard() {
   const { profile } = useAuth();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const isTa = language === 'ta';
   const navigate = useNavigate();
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6">
-      <div className="mb-6 rounded-2xl bg-gradient-to-r from-emerald-800 to-emerald-600 p-6 text-white shadow-sm">
+      <div className="mb-5 rounded-2xl bg-gradient-to-r from-emerald-800 to-emerald-600 p-6 text-white shadow-sm">
         <h1 className="text-2xl font-bold">
           {t.welcome}, {profile?.full_name || t.appName}
         </h1>
@@ -31,24 +31,41 @@ export function FarmerDashboard() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Prominent Voice Assistant Hero Bar */}
+      <button
+        type="button"
+        onClick={() => navigate('/voice')}
+        className="mb-6 flex w-full items-center gap-4 rounded-2xl border border-emerald-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400 hover:shadow-md"
+      >
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm">
+          <Mic className="h-6 w-6" />
+        </div>
+        <div className="flex-1">
+          <div className="text-base font-bold text-slate-900">{t.modules.voiceTitle}</div>
+          <div className="text-xs text-slate-600">{t.modules.voiceDesc}</div>
+        </div>
+        <span className="hidden rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 sm:inline-block">
+          {isTa ? 'பேச அழுத்தவும்' : 'Tap to speak'}
+        </span>
+      </button>
+
+      {/* 4 clean, non-overlapping farmer cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <DashboardCard
           icon={Store}
-          title={t.modules.marketplaceTitle}
-          description={t.modules.marketplaceDesc}
-          onClick={() => navigate('/marketplace')}
+          title={isTa ? 'பயிர் விற்பனை & சிறந்த வாய்ப்புகள்' : 'Sell Crop & Best Offers'}
+          description={
+            isTa
+              ? 'வியாபாரிகள் மற்றும் அரசு சந்தை விலைகளை போக்குவரத்து செலவுடன் ஒப்பிட்டு விசாரணை அனுப்புங்கள்.'
+              : 'Auto-compare registered buyers & govt mandi prices with transport cost, then send enquiries.'
+          }
+          onClick={() => navigate('/sell')}
         />
         <DashboardCard
           icon={TrendingUp}
           title={t.modules.marketPricesTitle}
           description={t.modules.marketPricesDesc}
           onClick={() => navigate('/market-prices')}
-        />
-        <DashboardCard
-          icon={Calculator}
-          title={t.modules.profitTitle}
-          description={t.modules.profitDesc}
-          onClick={() => navigate('/profit')}
         />
         <DashboardCard
           icon={Tractor}
@@ -61,12 +78,6 @@ export function FarmerDashboard() {
           title={t.modules.verificationTitle}
           description={t.modules.verificationDesc}
           onClick={() => navigate('/verification')}
-        />
-        <DashboardCard
-          icon={Mic}
-          title={t.modules.voiceTitle}
-          description={t.modules.voiceDesc}
-          onClick={() => navigate('/voice')}
         />
       </div>
     </main>

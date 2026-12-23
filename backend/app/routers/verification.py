@@ -12,14 +12,32 @@ class PriceSubmissionCreate(BaseModel):
     quantity_kg: float = Field(..., gt=0)
     selling_price_per_kg: float = Field(..., gt=0)
     sale_date: date
+    buyer_id: str | None = None
+    buyer_code: str | None = Field(default=None, max_length=32)
     buyer_name: str | None = Field(default=None, max_length=120)
     district: str = Field(..., min_length=1, max_length=100)
+    evidence_type: Literal["receipt", "upi_screenshot", "handwritten_slip", "no_bill"] = "receipt"
+    evidence_url: str | None = Field(default=None, max_length=500)
+    farmer_notes: str | None = Field(default=None, max_length=500)
+
+
+class ComplaintCreate(BaseModel):
+    reported_user_id: str | None = None
+    reported_code: str | None = Field(default=None, max_length=32)
+    reported_name: str | None = Field(default=None, max_length=120)
+    reason: str = Field(..., min_length=2, max_length=120)
+    details: str = Field(..., min_length=5, max_length=1000)
     evidence_url: str | None = Field(default=None, max_length=500)
 
 
 class AdminReviewUpdate(BaseModel):
     status: Literal["verified", "rejected", "flagged"]
     notes: str | None = Field(default=None, max_length=500)
+
+
+class AdminComplaintUpdate(BaseModel):
+    status: Literal["reviewing", "resolved", "dismissed"]
+    admin_notes: str | None = Field(default=None, max_length=500)
 
 
 def _run_consistency_checks(client, payload: PriceSubmissionCreate) -> tuple[str, str]:
@@ -87,7 +105,17 @@ async def create_submission(
         "status": initial_status,
         "ai_notes": ai_notes,
     }
-    resp = client.table("price_submissions").insert(record).execute()
+    # Optional new columns (included when present; safe if DB hasn't been re-migrated yet)
+    extra = {
+        "buyer_id": payload.buyer_id,
+        "buyer_code": payload.buyer_code.strip() if payload.buyer_code else None,
+        "evidence_type": payload.evidence_type,
+        "farmer_notes": payload.farmer_notes.strip() if payload.farmer_notes else None,
+    }
+    try:
+        resp = client.table("price_submissions").insert({**record, **extra}).execute()
+    except Exception:
+        resp = client.table("price_submissions").insert(record).execute()
     return {"submission": resp.data[0] if resp.data else None}
 
 
@@ -185,3 +213,75 @@ async def review_submission(
             pass
 
     return {"submission": updated}
+
+
+@router.post("/complaints", status_code=status.HTTP_201_CREATED)
+async def create_complaint(
+    payload: ComplaintCreate,
+    current_user: dict = Depends(require_role("farmer", "buyer", "equipment_owner", "admin")),
+):
+    """Raise a complaint linked to a unique Buyer/User ID (works even without a printed bill)."""
+    if not any([payload.reported_user_id, payload.reported_code, payload.reported_name]):
+        raise HTTPException(
+            status_code=400,
+            detail="Provide a Buyer ID or buyer name to file a complaint.",
+        )
+    client = get_supabase_admin()
+    record = {
+        "reporter_id": current_user["id"],
+        "reported_user_id": payload.reported_user_id,
+        "reported_code": payload.reported_code.strip().upper() if payload.reported_code else None,
+        "reported_name": payload.reported_name.strip() if payload.reported_name else None,
+        "reason": payload.reason.strip(),
+        "details": payload.details.strip(),
+        "evidence_url": payload.evidence_url,
+        "status": "open",
+    }
+    resp = client.table("complaints").insert(record).execute()
+    return {"complaint": resp.data[0] if resp.data else None}
+
+
+@router.get("/my-complaints")
+async def list_my_complaints(current_user: dict = Depends(get_current_user)):
+    client = get_supabase_admin()
+    resp = (
+        client.table("complaints")
+        .select("*")
+        .eq("reporter_id", current_user["id"])
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return {"complaints": resp.data or []}
+
+
+@router.get("/admin/complaints")
+async def list_admin_complaints(current_user: dict = Depends(require_role("admin"))):
+    client = get_supabase_admin()
+    resp = (
+        client.table("complaints")
+        .select("*")
+        .order("created_at", desc=True)
+        .limit(100)
+        .execute()
+    )
+    return {"complaints": resp.data or []}
+
+
+@router.patch("/admin/complaints/{complaint_id}")
+async def update_complaint_status(
+    complaint_id: str,
+    payload: AdminComplaintUpdate,
+    current_user: dict = Depends(require_role("admin")),
+):
+    client = get_supabase_admin()
+    updates = {
+        "status": payload.status,
+        "reviewed_by": current_user["id"],
+        "reviewed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if payload.admin_notes:
+        updates["admin_notes"] = payload.admin_notes.strip()
+    resp = client.table("complaints").update(updates).eq("id", complaint_id).execute()
+    if not resp.data:
+        raise HTTPException(status_code=404, detail="Complaint not found.")
+    return {"complaint": resp.data[0]}

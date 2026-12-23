@@ -15,9 +15,15 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     district TEXT,
     village TEXT,
     is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    user_code TEXT UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Prevent duplicate phone numbers across accounts
+CREATE UNIQUE INDEX IF NOT EXISTS profiles_phone_unique
+    ON public.profiles (phone)
+    WHERE phone IS NOT NULL AND phone <> '';
 
 -- 2. Buyer Crop Purchase Requirements
 CREATE TABLE IF NOT EXISTS public.buyer_listings (
@@ -103,9 +109,13 @@ CREATE TABLE IF NOT EXISTS public.price_submissions (
     quantity_kg NUMERIC(12, 2) NOT NULL CHECK (quantity_kg > 0),
     selling_price_per_kg NUMERIC(10, 2) NOT NULL CHECK (selling_price_per_kg > 0),
     sale_date DATE NOT NULL,
+    buyer_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    buyer_code TEXT,
     buyer_name TEXT,
     district TEXT,
+    evidence_type TEXT NOT NULL DEFAULT 'receipt' CHECK (evidence_type IN ('receipt', 'upi_screenshot', 'handwritten_slip', 'no_bill')),
     evidence_url TEXT,
+    farmer_notes TEXT,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'rejected', 'flagged')),
     ai_notes TEXT,
     reviewed_by UUID REFERENCES public.profiles(id),
@@ -136,6 +146,23 @@ CREATE TABLE IF NOT EXISTS public.notifications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 9. Buyer / User Complaints (uniquely linked by user_code / buyer_id)
+CREATE TABLE IF NOT EXISTS public.complaints (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    reporter_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    reported_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    reported_code TEXT,
+    reported_name TEXT,
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL,
+    evidence_url TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewing', 'resolved', 'dismissed')),
+    admin_notes TEXT,
+    reviewed_by UUID REFERENCES public.profiles(id),
+    reviewed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ==========================================
 -- ROW LEVEL SECURITY (RLS) POLICIES
 -- ==========================================
@@ -148,6 +175,7 @@ ALTER TABLE public.rental_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.price_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.verified_prices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.complaints ENABLE ROW LEVEL SECURITY;
 
 -- Profiles: users can read own profile; public can read basic buyer/owner info; users update own
 CREATE POLICY "Profiles readable by authenticated" ON public.profiles FOR SELECT TO authenticated USING (true);
@@ -187,6 +215,10 @@ CREATE POLICY "Verified prices readable by authenticated" ON public.verified_pri
 -- Notifications: users see and update their own
 CREATE POLICY "Users read own notifications" ON public.notifications FOR SELECT TO authenticated USING (auth.uid() = user_id);
 CREATE POLICY "Users update own notifications" ON public.notifications FOR UPDATE TO authenticated USING (auth.uid() = user_id);
+
+-- Complaints: reporters see and create their own
+CREATE POLICY "Users read own complaints" ON public.complaints FOR SELECT TO authenticated USING (auth.uid() = reporter_id);
+CREATE POLICY "Users create own complaints" ON public.complaints FOR INSERT TO authenticated WITH CHECK (auth.uid() = reporter_id);
 
 -- ==========================================
 -- TABLE GRANTS (needed on newer Supabase projects)

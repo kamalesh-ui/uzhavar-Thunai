@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { roleLabels } from '../i18n/translations';
-import { TAMIL_NADU_DISTRICTS } from '../types';
+import { formatUserCode, TAMIL_NADU_DISTRICTS } from '../types';
 
 export function ProfilePage() {
   const { profile, updateProfile } = useAuth();
@@ -60,8 +60,18 @@ export function ProfilePage() {
       </Link>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-5 flex items-center justify-between">
-          <h1 className="text-xl font-bold text-slate-900">{t.profile}</h1>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">{t.profile}</h1>
+            {profile && (
+              <p className="mt-0.5 text-xs font-medium text-slate-500">
+                {language === 'ta' ? 'உங்கள் தனித்துவ ID' : 'Your Unique ID'}:{' '}
+                <span className="rounded bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-800">
+                  {formatUserCode(profile.role, profile.id)}
+                </span>
+              </p>
+            )}
+          </div>
           {profile && (
             <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
               {roleLabels[language][profile.role]}

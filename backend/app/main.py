@@ -1,6 +1,7 @@
-from fastapi import Depends, FastAPI
+import re
+from fastapi import Depends, FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
-from app.auth import get_current_user
+from app.auth import get_current_user, get_supabase_admin
 from app.config import settings
 from app.rate_limit import SimpleRateLimitMiddleware
 from app.routers import admin, agents, equipment, market_prices, marketplace, profit, verification, voice
@@ -46,3 +47,27 @@ async def health_check():
 @app.get("/api/auth/me")
 async def get_me(current_user: dict = Depends(get_current_user)):
     return current_user
+
+
+@app.get("/api/auth/check-phone")
+async def check_phone_available(phone: str = Query(..., min_length=10, max_length=15)):
+    """Normalize an Indian mobile number and check if it is already registered."""
+    digits = re.sub(r"\D", "", phone)
+    if digits.startswith("91") and len(digits) == 12:
+        digits = digits[2:]
+    if not re.fullmatch(r"[6-9]\d{9}", digits):
+        return {"valid": False, "available": False, "normalized": digits}
+
+    client = get_supabase_admin()
+    resp = (
+        client.table("profiles")
+        .select("id")
+        .in_("phone", [digits, f"+91{digits}", f"91{digits}"])
+        .limit(1)
+        .execute()
+    )
+    return {
+        "valid": True,
+        "available": len(resp.data or []) == 0,
+        "normalized": digits,
+    }

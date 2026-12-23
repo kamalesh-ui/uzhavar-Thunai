@@ -35,6 +35,41 @@ class EnquiryStatusUpdate(BaseModel):
     status: Literal["accepted", "rejected"]
 
 
+def _format_user_code(role: str | None, user_id: str | None) -> str | None:
+    if not user_id:
+        return None
+    prefix = {"buyer": "UT-B", "farmer": "UT-F", "equipment_owner": "UT-E", "admin": "UT-A"}.get(
+        role or "", "UT-U"
+    )
+    return f"{prefix}-{user_id.replace('-', '')[:6].upper()}"
+
+
+@router.get("/buyers")
+async def list_registered_buyers():
+    """Public directory of registered buyers with their unique Buyer ID (no private phone leaked)."""
+    client = get_supabase_admin()
+    resp = (
+        client.table("profiles")
+        .select("id, full_name, district, is_verified, role")
+        .eq("role", "buyer")
+        .order("full_name")
+        .limit(200)
+        .execute()
+    )
+    buyers = []
+    for row in resp.data or []:
+        buyers.append(
+            {
+                "id": row["id"],
+                "buyer_code": _format_user_code("buyer", row["id"]),
+                "full_name": row.get("full_name") or "Buyer",
+                "district": row.get("district") or "",
+                "is_verified": bool(row.get("is_verified")),
+            }
+        )
+    return {"buyers": buyers}
+
+
 @router.get("/listings")
 async def list_active_buyer_listings(
     crop: str | None = Query(default=None),
@@ -62,6 +97,7 @@ async def list_active_buyer_listings(
         expires_at = row.get("expires_at")
         if expires_at and expires_at <= now_iso:
             continue
+        row["buyer_code"] = _format_user_code("buyer", row.get("buyer_id"))
         active_rows.append(row)
     return {"listings": active_rows}
 

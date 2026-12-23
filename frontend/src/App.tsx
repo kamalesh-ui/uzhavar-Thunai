@@ -19,6 +19,7 @@ import { VoiceAssistantPage } from './pages/VoiceAssistantPage';
 import { PriceVerificationPage } from './pages/PriceVerificationPage';
 import { AdminVerificationPage } from './pages/AdminVerificationPage';
 import { AdminManagePage } from './pages/AdminManagePage';
+import { SellCropPage } from './pages/SellCropPage';
 
 function RoleDashboardRouter() {
   const { user, profile, loading } = useAuth();
@@ -70,6 +71,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <ProfilePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/sell"
+                element={
+                  <ProtectedRoute allowedRoles={['farmer', 'buyer', 'admin']}>
+                    <SellCropPage />
                   </ProtectedRoute>
                 }
               />

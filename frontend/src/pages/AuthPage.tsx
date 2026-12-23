@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Sprout } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { apiRequest } from '../lib/api';
 import { roleLabels } from '../i18n/translations';
 import { TAMIL_NADU_DISTRICTS, type UserRole } from '../types';
 
@@ -37,11 +38,37 @@ export function AuthPage() {
         if (res.error) setError(res.error);
         else navigate('/');
       } else {
+        const cleanPhone = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+        if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+          setError(
+            language === 'ta'
+              ? 'சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும் (எ.கா. 9876543210).'
+              : 'Please enter a valid 10-digit Indian mobile number (e.g. 9876543210).'
+          );
+          return;
+        }
+
+        try {
+          const check = await apiRequest<{ valid: boolean; available: boolean }>(
+            `/api/auth/check-phone?phone=${encodeURIComponent(cleanPhone)}`
+          );
+          if (!check.available) {
+            setError(
+              language === 'ta'
+                ? 'இந்த மொபைல் எண் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது.'
+                : 'This phone number is already registered with another account.'
+            );
+            return;
+          }
+        } catch {
+          // Database unique index on profiles.phone still blocks duplicates on insert
+        }
+
         const res = await signUp({
           email,
           password,
           fullName,
-          phone,
+          phone: cleanPhone,
           role,
           district,
           village,

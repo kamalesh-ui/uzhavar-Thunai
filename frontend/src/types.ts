@@ -15,6 +15,18 @@ export interface Profile {
   updated_at: string;
 }
 
+export function formatUserCode(role: string | undefined, userId: string | undefined): string {
+  if (!userId) return '';
+  const prefixMap: Record<string, string> = {
+    buyer: 'UT-B',
+    farmer: 'UT-F',
+    equipment_owner: 'UT-E',
+    admin: 'UT-A',
+  };
+  const prefix = prefixMap[role || ''] || 'UT-U';
+  return `${prefix}-${userId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+}
+
 export const TAMIL_NADU_DISTRICTS = [
   'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore',
   'Dharmapuri', 'Dindigul', 'Erode', 'Kallakurichi', 'Kanchipuram',
