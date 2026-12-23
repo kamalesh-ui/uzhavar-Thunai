@@ -1,0 +1,18 @@
+{
+  "name": "Uzhavar Thunai (உழவர் துணை)",
+  "short_name": "Uzhavar Thunai",
+  "description": "AI-Powered Smart Agricultural Assistance Platform for farmers.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#15803d",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
