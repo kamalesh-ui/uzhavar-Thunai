@@ -55,8 +55,9 @@ export function AdminManagePage() {
   const loadAll = async () => {
     setLoading(true);
     setError(null);
+    const errors: string[] = [];
     try {
-      const [ov, us, ls] = await Promise.all([
+      const [ovRes, usRes, lsRes] = await Promise.allSettled([
         apiRequest<OverviewStats>('/api/admin/overview'),
         apiRequest<{ users: AdminUser[] }>('/api/admin/users'),
         apiRequest<{
@@ -64,12 +65,20 @@ export function AdminManagePage() {
           equipment_listings: AdminEquipmentListing[];
         }>('/api/admin/listings'),
       ]);
-      setStats(ov);
-      setUsers(us.users);
-      setBuyerListings(ls.buyer_listings);
-      setEquipmentListings(ls.equipment_listings);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load admin data.');
+      if (ovRes.status === 'fulfilled') setStats(ovRes.value);
+      else errors.push(ovRes.reason instanceof Error ? ovRes.reason.message : 'Overview failed');
+
+      if (usRes.status === 'fulfilled') setUsers(usRes.value.users || []);
+      else errors.push(usRes.reason instanceof Error ? usRes.reason.message : 'Users failed');
+
+      if (lsRes.status === 'fulfilled') {
+        setBuyerListings(lsRes.value.buyer_listings || []);
+        setEquipmentListings(lsRes.value.equipment_listings || []);
+      } else {
+        errors.push(lsRes.reason instanceof Error ? lsRes.reason.message : 'Listings failed');
+      }
+
+      if (errors.length > 0) setError(errors.join(' | '));
     } finally {
       setLoading(false);
     }

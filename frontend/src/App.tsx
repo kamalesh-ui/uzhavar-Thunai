@@ -20,6 +20,7 @@ import { PriceVerificationPage } from './pages/PriceVerificationPage';
 import { AdminVerificationPage } from './pages/AdminVerificationPage';
 import { AdminManagePage } from './pages/AdminManagePage';
 import { SellCropPage } from './pages/SellCropPage';
+import { SchemesPage } from './pages/SchemesPage';
 
 function RoleDashboardRouter() {
   const { user, profile, loading } = useAuth();
@@ -71,6 +72,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <ProfilePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/schemes"
+                element={
+                  <ProtectedRoute>
+                    <SchemesPage />
                   </ProtectedRoute>
                 }
               />

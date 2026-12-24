@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from app.auth import get_current_user, get_supabase_admin, require_role
+from app.routers.notifications import create_notification
 
 router = APIRouter(prefix="/api/verification", tags=["verification"])
 
@@ -212,6 +213,13 @@ async def review_submission(
         except Exception:
             pass
 
+    if updated and updated.get("farmer_id"):
+        create_notification(
+            updated["farmer_id"],
+            f"Sale Submission {payload.status.title()}",
+            f"Your {updated.get('crop_name', 'crop')} sale submission is now {payload.status}.",
+        )
+
     return {"submission": updated}
 
 
@@ -244,27 +252,33 @@ async def create_complaint(
 @router.get("/my-complaints")
 async def list_my_complaints(current_user: dict = Depends(get_current_user)):
     client = get_supabase_admin()
-    resp = (
-        client.table("complaints")
-        .select("*")
-        .eq("reporter_id", current_user["id"])
-        .order("created_at", desc=True)
-        .execute()
-    )
-    return {"complaints": resp.data or []}
+    try:
+        resp = (
+            client.table("complaints")
+            .select("*")
+            .eq("reporter_id", current_user["id"])
+            .order("created_at", desc=True)
+            .execute()
+        )
+        return {"complaints": resp.data or []}
+    except Exception:
+        return {"complaints": []}
 
 
 @router.get("/admin/complaints")
 async def list_admin_complaints(current_user: dict = Depends(require_role("admin"))):
     client = get_supabase_admin()
-    resp = (
-        client.table("complaints")
-        .select("*")
-        .order("created_at", desc=True)
-        .limit(100)
-        .execute()
-    )
-    return {"complaints": resp.data or []}
+    try:
+        resp = (
+            client.table("complaints")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(100)
+            .execute()
+        )
+        return {"complaints": resp.data or []}
+    except Exception:
+        return {"complaints": []}
 
 
 @router.patch("/admin/complaints/{complaint_id}")
@@ -284,4 +298,9 @@ async def update_complaint_status(
     resp = client.table("complaints").update(updates).eq("id", complaint_id).execute()
     if not resp.data:
         raise HTTPException(status_code=404, detail="Complaint not found.")
+    create_notification(
+        resp.data[0].get("reporter_id"),
+        f"Complaint {payload.status.title()}",
+        f"Your complaint ({resp.data[0].get('reported_code') or 'Buyer'}) is now {payload.status}.",
+    )
     return {"complaint": resp.data[0]}

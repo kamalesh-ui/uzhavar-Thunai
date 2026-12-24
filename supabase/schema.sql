@@ -163,6 +163,29 @@ CREATE TABLE IF NOT EXISTS public.complaints (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 10. Government Schemes & Bank Loans (for Hybrid RAG + Eligibility Engine)
+-- Note: pgvector extension is optional on free Supabase; enable if using DB-side vector search.
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS public.schemes (
+    id TEXT PRIMARY KEY,
+    name_en TEXT NOT NULL,
+    name_ta TEXT NOT NULL,
+    level TEXT NOT NULL CHECK (level IN ('central', 'tamil_nadu', 'bank_loan')),
+    category TEXT NOT NULL CHECK (category IN ('income_support', 'loan', 'insurance', 'machinery', 'irrigation', 'solar', 'infrastructure')),
+    summary_en TEXT NOT NULL,
+    summary_ta TEXT NOT NULL,
+    benefits_en TEXT NOT NULL,
+    benefits_ta TEXT NOT NULL,
+    eligibility_rules JSONB NOT NULL DEFAULT '{}'::jsonb,
+    documents_required JSONB NOT NULL DEFAULT '[]'::jsonb,
+    application_steps_en JSONB NOT NULL DEFAULT '[]'::jsonb,
+    application_steps_ta JSONB NOT NULL DEFAULT '[]'::jsonb,
+    official_url TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ==========================================
 -- ROW LEVEL SECURITY (RLS) POLICIES
 -- ==========================================
@@ -176,6 +199,7 @@ ALTER TABLE public.price_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.verified_prices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.complaints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.schemes ENABLE ROW LEVEL SECURITY;
 
 -- Profiles: users can read own profile; public can read basic buyer/owner info; users update own
 CREATE POLICY "Profiles readable by authenticated" ON public.profiles FOR SELECT TO authenticated USING (true);
@@ -219,6 +243,9 @@ CREATE POLICY "Users update own notifications" ON public.notifications FOR UPDAT
 -- Complaints: reporters see and create their own
 CREATE POLICY "Users read own complaints" ON public.complaints FOR SELECT TO authenticated USING (auth.uid() = reporter_id);
 CREATE POLICY "Users create own complaints" ON public.complaints FOR INSERT TO authenticated WITH CHECK (auth.uid() = reporter_id);
+
+-- Schemes: readable by everyone (official public information)
+CREATE POLICY "Schemes readable by all" ON public.schemes FOR SELECT USING (true);
 
 -- ==========================================
 -- TABLE GRANTS (needed on newer Supabase projects)

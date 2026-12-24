@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import {
+  Landmark,
   Mic,
   ShieldCheck,
   Store,
@@ -78,6 +79,16 @@ export function FarmerDashboard() {
           title={t.modules.verificationTitle}
           description={t.modules.verificationDesc}
           onClick={() => navigate('/verification')}
+        />
+        <DashboardCard
+          icon={Landmark}
+          title={isTa ? 'வங்கிக் கடன்கள் & அரசுத் திட்டங்கள்' : 'Bank Loans & Govt Schemes'}
+          description={
+            isTa
+              ? 'தமிழ்நாடு மற்றும் மத்திய அரசு திட்டங்கள், தகுதிச் சோதனை மற்றும் விண்ணப்ப இணைப்புகள்.'
+              : 'Explore Tamil Nadu & Indian schemes, check eligibility, steps, and official apply links.'
+          }
+          onClick={() => navigate('/schemes')}
         />
       </div>
     </main>

@@ -5,15 +5,20 @@ from supabase import Client, create_client
 from app.config import settings
 
 bearer_scheme = HTTPBearer(auto_error=False)
+_supabase_admin: Client | None = None
 
 
 def get_supabase_admin() -> Client:
+    global _supabase_admin
+    if _supabase_admin is not None:
+        return _supabase_admin
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Supabase credentials are not configured on the backend.",
         )
-    return create_client(settings.supabase_url, settings.supabase_service_role_key)
+    _supabase_admin = create_client(settings.supabase_url, settings.supabase_service_role_key)
+    return _supabase_admin
 
 
 async def get_current_user(

@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from app.auth import get_current_user, get_supabase_admin, require_role
+from app.routers.notifications import create_notification
 
 router = APIRouter(prefix="/api/marketplace", tags=["marketplace"])
 
@@ -198,6 +199,11 @@ async def create_enquiry(
     resp = client.table("enquiries").insert(record).execute()
     if not resp.data:
         raise HTTPException(status_code=500, detail="Failed to send enquiry.")
+    create_notification(
+        listing.data["buyer_id"],
+        "New Farmer Enquiry",
+        f"A farmer sent an enquiry for {payload.quantity_kg:g} kg.",
+    )
     return {"enquiry": resp.data[0]}
 
 
@@ -228,7 +234,7 @@ async def update_enquiry_status(
     client = get_supabase_admin()
     existing = (
         client.table("enquiries")
-        .select("id, buyer_id")
+        .select("id, buyer_id, farmer_id")
         .eq("id", enquiry_id)
         .maybe_single()
         .execute()
@@ -246,5 +252,10 @@ async def update_enquiry_status(
         .update({"status": payload.status})
         .eq("id", enquiry_id)
         .execute()
+    )
+    create_notification(
+        existing.data.get("farmer_id"),
+        f"Enquiry {payload.status.title()}",
+        f"Your crop enquiry was {payload.status} by the buyer.",
     )
     return {"enquiry": resp.data[0] if resp.data else None}

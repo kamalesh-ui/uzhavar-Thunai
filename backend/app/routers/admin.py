@@ -20,7 +20,7 @@ class EquipmentAvailabilityUpdate(BaseModel):
 
 
 @router.get("/overview")
-async def get_overview(current_user: dict = Depends(require_role("admin"))):
+def get_overview(current_user: dict = Depends(require_role("admin"))):
     """Return platform activity counts for the admin dashboard."""
     client = get_supabase_admin()
     users = len(client.table("profiles").select("id").execute().data or [])
@@ -51,7 +51,7 @@ async def get_overview(current_user: dict = Depends(require_role("admin"))):
 
 
 @router.get("/users")
-async def list_users(current_user: dict = Depends(require_role("admin"))):
+def list_users(current_user: dict = Depends(require_role("admin"))):
     client = get_supabase_admin()
     resp = (
         client.table("profiles")
@@ -83,7 +83,7 @@ async def set_user_verification(
 
 
 @router.get("/listings")
-async def list_all_listings(current_user: dict = Depends(require_role("admin"))):
+def list_all_listings(current_user: dict = Depends(require_role("admin"))):
     client = get_supabase_admin()
     buyers = (
         client.table("buyer_listings")

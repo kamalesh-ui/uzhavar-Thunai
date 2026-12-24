@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from app.auth import get_current_user, get_supabase_admin, require_role
+from app.routers.notifications import create_notification
 
 router = APIRouter(prefix="/api/equipment", tags=["equipment"])
 
@@ -204,6 +205,11 @@ async def create_rental_request(
         "status": "pending",
     }
     resp = client.table("rental_requests").insert(record).execute()
+    create_notification(
+        listing.data["owner_id"],
+        "New Equipment Rental Request",
+        f"A farmer requested {listing.data.get('title', 'your equipment')} (₹{total_cost:g}).",
+    )
     return {"request": resp.data[0] if resp.data else None}
 
 
@@ -265,5 +271,11 @@ async def update_rental_status(
         .update({"status": payload.status})
         .eq("id", request_id)
         .execute()
+    )
+    target_user = req["farmer_id"] if payload.status in ("confirmed", "rejected") else req["owner_id"]
+    create_notification(
+        target_user,
+        f"Rental Request {payload.status.title()}",
+        f"Your equipment rental request was {payload.status}.",
     )
     return {"request": resp.data[0] if resp.data else None}

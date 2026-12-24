@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth import get_current_user, get_supabase_admin
 from app.config import settings
 from app.rate_limit import SimpleRateLimitMiddleware
-from app.routers import admin, agents, equipment, market_prices, marketplace, profit, verification, voice
+from app.routers import admin, agents, equipment, market_prices, marketplace, notifications, profit, schemes, verification, voice
 
 app = FastAPI(
     title="Uzhavar Thunai API",
@@ -26,6 +26,8 @@ app.add_middleware(
 
 app.add_middleware(SimpleRateLimitMiddleware, max_requests=60, window_seconds=60)
 app.include_router(admin.router)
+app.include_router(notifications.router)
+app.include_router(schemes.router)
 app.include_router(marketplace.router)
 app.include_router(market_prices.router)
 app.include_router(profit.router)
