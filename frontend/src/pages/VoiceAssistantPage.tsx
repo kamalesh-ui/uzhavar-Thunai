@@ -4,6 +4,9 @@ import {
   ArrowLeft,
   Bot,
   Mic,
+  Pause,
+  Play,
+  RotateCcw,
   Send,
   Square,
   Volume2,
@@ -45,13 +48,57 @@ export function VoiceAssistantPage() {
   const [transcribing, setTranscribing] = useState(false);
   const [sending, setSending] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AgentResponse | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recognitionRef = useRef<any>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+
+  const stopPlayback = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsPlaying(false);
+    setIsPaused(false);
+  };
+
+  const pausePlayback = () => {
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+      setIsPlaying(false);
+      setIsPaused(true);
+      return;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.speaking) {
+      window.speechSynthesis.pause();
+      setIsPlaying(false);
+      setIsPaused(true);
+    }
+  };
+
+  const restartPlayback = () => {
+    if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().then(() => {
+        setIsPlaying(true);
+        setIsPaused(false);
+      }).catch(() => {});
+      return;
+    }
+    if (result?.response_text) {
+      stopPlayback();
+      playTTS(result.response_text, true);
+    }
+  };
 
   const startRecording = async () => {
     setError(null);
@@ -192,7 +239,42 @@ export function VoiceAssistantPage() {
     }
   };
 
-  const playTTS = async (text: string) => {
+  const playTTS = async (text: string, forceRestart = false) => {
+    // Pause in place when currently playing
+    if (!forceRestart && isPlaying) {
+      pausePlayback();
+      return;
+    }
+
+    // Resume from where left off when paused
+    if (!forceRestart && isPaused) {
+      if (audioRef.current) {
+        audioRef.current.play().then(() => {
+          setIsPlaying(true);
+          setIsPaused(false);
+        }).catch(() => {});
+        return;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+        setIsPlaying(true);
+        setIsPaused(false);
+        return;
+      }
+    }
+
+    stopPlayback();
+
+    // Reuse already-fetched audio URL for the same reply if available
+    if (audioUrl && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().then(() => {
+        setIsPlaying(true);
+        setIsPaused(false);
+      }).catch(() => {});
+      return;
+    }
+
     setSpeaking(true);
     setError(null);
     try {
@@ -205,8 +287,23 @@ export function VoiceAssistantPage() {
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       setAudioUrl(url);
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
       const audio = new Audio(url);
-      audio.play().catch(() => {});
+      audioRef.current = audio;
+      audio.onended = () => {
+        setIsPlaying(false);
+        setIsPaused(false);
+      };
+      audio.onplay = () => {
+        setIsPlaying(true);
+        setIsPaused(false);
+      };
+      await audio.play().catch(() => {
+        setIsPlaying(false);
+        setIsPaused(false);
+      });
     } catch {
       // Automatic zero-cost fallback: browser built-in speechSynthesis (works on mobile & desktop)
       if ('speechSynthesis' in window) {
@@ -214,7 +311,17 @@ export function VoiceAssistantPage() {
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = /[\u0B80-\u0BFF]/.test(text) ? 'ta-IN' : language === 'ta' ? 'ta-IN' : 'en-IN';
         utter.rate = 0.95;
+        utter.onstart = () => {
+          setIsPlaying(true);
+          setIsPaused(false);
+        };
+        utter.onend = () => {
+          setIsPlaying(false);
+          setIsPaused(false);
+        };
         utter.onerror = () => {
+          setIsPlaying(false);
+          setIsPaused(false);
           setError(
             isTa ? 'குரல் பதில் தற்போது கிடைக்கவில்லை.' : 'Audio response unavailable.'
           );
@@ -236,10 +343,12 @@ export function VoiceAssistantPage() {
     if (!text) return;
     if (preset) setQueryText(preset);
 
+    stopPlayback();
     setSending(true);
     setError(null);
     setResult(null);
     setAudioUrl(null);
+    audioRef.current = null;
     try {
       const data = await apiRequest<AgentResponse>('/api/agents/query', {
         method: 'POST',
@@ -382,19 +491,49 @@ export function VoiceAssistantPage() {
               <Bot className="h-4 w-4" />
               <span>{result.selected_agent.replace('_', ' ')} Agent</span>
             </div>
-            <button
-              type="button"
-              onClick={() => playTTS(result.response_text)}
-              disabled={speaking}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-            >
-              <Volume2 className="h-3.5 w-3.5" />
-              <span>
-                {speaking
-                  ? isTa ? 'இயக்குகிறது...' : 'Speaking...'
-                  : isTa ? 'கேட்கவும்' : 'Listen'}
-              </span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              {(isPlaying || isPaused) && (
+                <button
+                  type="button"
+                  onClick={restartPlayback}
+                  disabled={speaking}
+                  title={isTa ? 'முதலில் இருந்து' : 'Start from beginning'}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">
+                    {isTa ? 'மீண்டும்' : 'Restart'}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => playTTS(result.response_text)}
+                disabled={speaking}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-white disabled:opacity-60 ${
+                  isPlaying
+                    ? 'bg-red-600 hover:bg-red-700'
+                    : 'bg-emerald-700 hover:bg-emerald-800'
+                }`}
+              >
+                {isPlaying ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : isPaused ? (
+                  <Play className="h-3.5 w-3.5" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {speaking
+                    ? isTa ? 'ஏற்றுகிறது...' : 'Loading...'
+                    : isPlaying
+                    ? isTa ? 'நிறுத்து' : 'Pause'
+                    : isPaused
+                    ? isTa ? 'தொடர்' : 'Resume'
+                    : isTa ? 'கேட்கவும்' : 'Listen'}
+                </span>
+              </button>
+            </div>
           </div>
           <p className="text-base leading-relaxed text-slate-900">
             {result.response_text}
