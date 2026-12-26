@@ -52,33 +52,36 @@ class AgentState(TypedDict):
 
 
 def _detect_intent_rule_based(query: str) -> AgentName:
+    import re
+
     q = query.lower()
     if any(
         k in q
         for k in [
             "loan", "scheme", "subsidy", "kcc", "pm-kisan", "pmkisan", "pmfby", "kusum",
-            "insurance", "nabard", "bank", "கடன்", "திட்டம்", "மானியம்", "காப்பீடு",
-            "கூட்டுறவு", "kadan", "thittam", "maniyam", "kappidu",
+            "insurance", "nabard", "bank", "money", "finance", "credit", "fund",
+            "கடன்", "திட்டம்", "மானியம்", "காப்பீடு", "கூட்டுறவு",
+            "kadan", "thittam", "maniyam", "kappidu",
         ]
     ):
         return "schemes_loans"
-    if any(k in q for k in ["லாப", "profit", "earn", "best", "அதிக லாபம்", "net", "laabam", "labam"]):
+    if any(
+        k in q
+        for k in [
+            "வியாபாரி", "buyer", "sell to", "selling", "வாங்கும்", "offer", "கொள்முதல்",
+            "viyabari", "vikira", "vikra", "vikkira", "vikram", "vikkuranga", "vaangura", "vaanga",
+        ]
+    ) or re.search(r"\bsell\b", q):
+        return "buyer_matching"
+    if any(k in q for k in ["லாப", "profit", "earn", "அதிக லாபம்", "net", "laabam", "labam"]):
         return "profit_recommendation"
     if any(
         k in q
         for k in [
-            "வியாபாரி", "buyer", "sell to", "selling", "sell", "வாங்கும்", "offer", "கொள்முதல்",
-            "viyabari", "vikira", "vikra", "vikkira", "vikram", "vikkuranga", "vaangura", "vaanga",
-        ]
-    ):
-        return "buyer_matching"
-    if any(
-        k in q
-        for k in [
             "டிராக்டர்", "tractor", "drone", "ட்ரோன்", "harvester", "rotavator",
-            "வாடகை", "rent", "equipment", "vadagai", "vadakai", "iyanthiram",
+            "வாடகை", "equipment", "vadagai", "vadakai", "iyanthiram",
         ]
-    ):
+    ) or re.search(r"\b(rent|rental)\b", q):
         return "equipment_rental"
     if any(
         k in q
@@ -88,6 +91,8 @@ def _detect_intent_rule_based(query: str) -> AgentName:
         ]
     ):
         return "verification"
+    if re.search(r"\bbest\b", q):
+        return "profit_recommendation"
     return "market_intelligence"
 
 

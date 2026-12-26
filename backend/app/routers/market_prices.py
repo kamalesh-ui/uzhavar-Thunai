@@ -50,6 +50,8 @@ def _format_record(row: dict[str, Any]) -> dict[str, Any]:
         "state": row.get("state"),
         "district": row.get("district"),
         "market_name": row.get("market_name"),
+        "variety": row.get("variety"),
+        "grade": row.get("grade"),
         "min_price_per_kg": row.get("min_price_per_kg"),
         "max_price_per_kg": row.get("max_price_per_kg"),
         "modal_price_per_kg": row.get("modal_price_per_kg"),
@@ -103,7 +105,7 @@ async def get_market_prices(
                 .select("*")
                 .ilike("state", f"%{state.strip()}%")
                 .order("price_date", desc=True)
-                .limit(50)
+                .limit(200)
             )
             if crop:
                 query = query.ilike("crop_name", f"%{crop.strip()}%")
@@ -128,7 +130,7 @@ async def get_market_prices(
         params: dict[str, Any] = {
             "api-key": settings.data_gov_in_api_key,
             "format": "json",
-            "limit": 50,
+            "limit": 500,
             "filters[state.keyword]": state.strip(),
         }
         if crop:
@@ -140,17 +142,31 @@ async def get_market_prices(
 
         try:
             async with httpx.AsyncClient(
-                timeout=20.0,
+                timeout=25.0,
                 headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
             ) as http:
                 resp = await http.get(DATA_GOV_BASE_URL, params=params)
                 resp.raise_for_status()
                 payload = resp.json()
                 raw_records = payload.get("records") or []
+
+                # Substring fallback if exact commodity filter returned 0 (e.g. "Onion" -> "Onion Green")
+                if not raw_records and crop:
+                    fallback_params = {k: v for k, v in params.items() if k != "filters[commodity]"}
+                    fb_resp = await http.get(DATA_GOV_BASE_URL, params=fallback_params)
+                    if fb_resp.status_code == 200:
+                        needle = crop.strip().lower()
+                        raw_records = [
+                            r
+                            for r in (fb_resp.json().get("records") or [])
+                            if needle in str(r.get("commodity", "")).lower()
+                        ]
+
                 now_iso = datetime.now(timezone.utc).isoformat()
+                db_records: list[dict[str, Any]] = []
 
                 for r in raw_records:
-                    rec = {
+                    db_rec = {
                         "crop_name": str(r.get("commodity", "")).strip(),
                         "state": str(r.get("state", state)).strip(),
                         "district": str(r.get("district", "")).strip(),
@@ -162,17 +178,24 @@ async def get_market_prices(
                         "source": "data.gov.in",
                         "fetched_at": now_iso,
                     }
-                    if rec["crop_name"] and rec["market_name"]:
-                        fetched_records.append(rec)
+                    if db_rec["crop_name"] and db_rec["market_name"]:
+                        db_records.append(db_rec)
+                        fetched_records.append(
+                            {
+                                **db_rec,
+                                "variety": r.get("variety"),
+                                "grade": r.get("grade"),
+                            }
+                        )
 
                 api_status = "ok"
 
                 # Best-effort cache into Supabase if configured
-                if fetched_records and settings.supabase_url and settings.supabase_service_role_key:
+                if db_records and settings.supabase_url and settings.supabase_service_role_key:
                     try:
                         client = get_supabase_admin()
                         client.table("market_prices").upsert(
-                            fetched_records,
+                            db_records,
                             on_conflict="crop_name,state,district,market_name,price_date,source",
                         ).execute()
                     except Exception:
@@ -204,7 +227,7 @@ async def get_market_prices(
                 .select("*")
                 .ilike("state", f"%{state.strip()}%")
                 .order("price_date", desc=True)
-                .limit(50)
+                .limit(200)
             )
             if crop:
                 query = query.ilike("crop_name", f"%{crop.strip()}%")
