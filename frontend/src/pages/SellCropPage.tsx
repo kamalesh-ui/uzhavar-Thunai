@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
+  Phone,
   Search,
   Send,
   SlidersHorizontal,
@@ -22,10 +23,13 @@ import { TAMIL_NADU_DISTRICTS } from '../types';
 interface BuyerListing {
   id: string;
   buyer_code?: string | null;
+  completed_deals?: number;
   crop_name: string;
   quantity_kg: number;
   offered_price_per_kg: number;
   district: string;
+  location_area?: string | null;
+  pickup_available?: boolean;
   conditions: string | null;
   profiles?: { full_name?: string; phone?: string; is_verified?: boolean };
 }
@@ -48,6 +52,9 @@ interface OfferItem {
   price_per_kg: number;
   listing_id?: string;
   buyer_code?: string | null;
+  completed_deals?: number;
+  location_area?: string | null;
+  pickup_available?: boolean;
   buyer_phone?: string | null;
   is_verified?: boolean;
   max_qty?: number;
@@ -104,6 +111,8 @@ export function SellCropPage() {
   const [profitData, setProfitData] = useState<ProfitResponse | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchedCrop, setSearchedCrop] = useState('Tomato');
+  const [searchedQty, setSearchedQty] = useState('500');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,6 +125,7 @@ export function SellCropPage() {
   // Enquiry feedback
   const [enquirySent, setEnquirySent] = useState<Record<string, boolean>>({});
   const [sendingEnquiry, setSendingEnquiry] = useState<string | null>(null);
+  const calcReqIdRef = useRef(0);
 
   const runProfitCalc = async (
     items: OfferItem[],
@@ -123,6 +133,7 @@ export function SellCropPage() {
     qty: number,
     originDistrict: string
   ) => {
+    const reqId = ++calcReqIdRef.current;
     if (items.length === 0) {
       setProfitData(null);
       return;
@@ -145,7 +156,9 @@ export function SellCropPage() {
         })),
       }),
     });
-    setProfitData(calc);
+    if (reqId === calcReqIdRef.current) {
+      setProfitData(calc);
+    }
   };
 
   const handleFindBest = async (e?: React.FormEvent) => {
@@ -158,6 +171,10 @@ export function SellCropPage() {
     setError(null);
     setHasSearched(true);
     setExpandedKey(null);
+    setOffers([]);
+    setProfitData(null);
+    setSearchedCrop(crop);
+    setSearchedQty(String(qty));
 
     try {
       const [buyersRes, marketRes] = await Promise.allSettled([
@@ -182,11 +199,14 @@ export function SellCropPage() {
             price_per_kg: Number(b.offered_price_per_kg),
             listing_id: b.id,
             buyer_code: b.buyer_code,
+            completed_deals: b.completed_deals ?? 0,
+            location_area: b.location_area,
+            pickup_available: Boolean(b.pickup_available),
             buyer_phone: b.profiles?.phone,
             is_verified: b.profiles?.is_verified,
             max_qty: Number(b.quantity_kg),
             conditions: b.conditions,
-            transport_cost: null,
+            transport_cost: b.pickup_available ? 0 : null,
             loading_unloading_cost: 0,
             commission_percent: 0,
             other_expenses: 0,
@@ -492,25 +512,32 @@ export function SellCropPage() {
 
       {profitData && rankedCards.length > 0 && (
         <div className="mt-6 space-y-4">
-          {/* Best recommendation summary */}
+          {/* Best recommendation summary (always synced with ranked #1 card) */}
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
             <div className="flex items-center gap-2 text-sm font-bold text-emerald-900">
               <Award className="h-5 w-5 text-emerald-700" />
               <span>{isTa ? 'சிறந்த பரிந்துரை' : 'Best Recommended Option'}</span>
             </div>
             <p className="mt-1 text-sm text-emerald-900">
-              {isTa ? profitData.explanation_ta : profitData.explanation_en}
+              {(() => {
+                const top = rankedCards[0].res;
+                const other = Math.max(0, top.total_deductions - top.transport_cost);
+                return isTa
+                  ? `${searchedQty} கிலோ ${searchedCrop}-க்கு '${top.label}' அதிகபட்ச மதிப்பிடப்பட்ட நிகர வருமானமான ₹${top.estimated_net_earnings.toLocaleString('en-IN')} தருகிறது (மொத்தம் ₹${top.gross_amount.toLocaleString('en-IN')} − போக்குவரத்து ₹${top.transport_cost.toLocaleString('en-IN')} − பிற செலவுகள் ₹${other.toLocaleString('en-IN')}).`
+                  : `For ${searchedQty} kg of ${searchedCrop}, '${top.label}' gives the highest estimated net earnings of ₹${top.estimated_net_earnings.toLocaleString('en-IN')} (Gross ₹${top.gross_amount.toLocaleString('en-IN')} − Transport ₹${top.transport_cost.toLocaleString('en-IN')} − Other Expenses ₹${other.toLocaleString('en-IN')}).`;
+              })()}
             </p>
           </div>
 
           {rankedCards.map(({ res, offer }, idx) => {
             const isBest = idx === 0;
+            const cardKey = `${idx}-${offer?.key || res.label}`;
             const key = offer?.key || `${res.label}-${idx}`;
             const isExpanded = expandedKey === key;
 
             return (
               <div
-                key={key}
+                key={cardKey}
                 className={`rounded-2xl border bg-white p-4 shadow-sm transition ${
                   isBest ? 'border-emerald-500 ring-1 ring-emerald-200' : 'border-slate-200'
                 }`}
@@ -551,6 +578,22 @@ export function SellCropPage() {
                           ID: {offer.buyer_code}
                         </span>
                       )}
+                      {offer?.option_type === 'buyer' && offer.is_verified && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>{isTa ? 'சரிபார்க்கப்பட்டது' : 'Verified'}</span>
+                        </span>
+                      )}
+                      {offer?.option_type === 'buyer' && offer.pickup_available && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                          {isTa ? 'பண்ணை பிக்அப் (₹0)' : 'Farm Pickup • ₹0 Transport'}
+                        </span>
+                      )}
+                      {offer?.option_type === 'buyer' && (offer.completed_deals ?? 0) > 0 && (
+                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-800">
+                          {offer.completed_deals} {isTa ? 'வெற்றி ஒப்பந்தம்' : offer.completed_deals === 1 ? 'deal' : 'deals'}
+                        </span>
+                      )}
                       {res.estimated_distance_km != null && (
                         <span className="text-xs text-slate-500">
                           ~{res.estimated_distance_km} km
@@ -558,6 +601,11 @@ export function SellCropPage() {
                       )}
                     </div>
                     <h3 className="mt-1.5 text-base font-bold text-slate-900">{res.label}</h3>
+                    {offer?.location_area && (
+                      <p className="mt-0.5 text-xs font-medium text-teal-800">
+                        {isTa ? 'இடம்:' : 'Shop / Area:'} {offer.location_area}
+                      </p>
+                    )}
                     <p className="mt-0.5 text-xs text-slate-600">
                       {isTa ? 'விலை' : 'Price'}: <strong>₹{res.price_per_kg}/kg</strong> •{' '}
                       {isTa ? 'மொத்தம்' : 'Gross'}: ₹{res.gross_amount.toLocaleString('en-IN')} •{' '}
@@ -613,6 +661,17 @@ export function SellCropPage() {
                     <span />
                   )}
 
+                  {offer?.option_type === 'buyer' && offer.buyer_phone && (
+                    <a
+                      href={`tel:${offer.buyer_phone}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                      <span>
+                        {isTa ? 'அழைக்க' : 'Call'}: {offer.buyer_phone}
+                      </span>
+                    </a>
+                  )}
                   {offer?.option_type === 'buyer' && offer.listing_id && (
                     enquirySent[offer.key] ? (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">

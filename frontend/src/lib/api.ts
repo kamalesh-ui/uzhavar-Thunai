@@ -1,7 +1,12 @@
 import { supabase } from './supabase';
 
-export const API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://localhost:8000';
+const isExternalTunnel =
+  typeof window !== 'undefined' &&
+  (window.location.hostname.includes('ngrok') || window.location.hostname.includes('trycloudflare'));
+
+export const API_BASE_URL = isExternalTunnel
+  ? ''
+  : (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://localhost:8000';
 
 export async function apiRequest<T>(
   path: string,

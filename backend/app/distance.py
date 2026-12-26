@@ -53,16 +53,23 @@ TAMIL_NADU_DISTRICT_COORDS: dict[str, tuple[float, float]] = {
 _ALIASES = {
     "trichy": "tiruchirappalli",
     "tiruchi": "tiruchirappalli",
+    "thiruchirappalli": "tiruchirappalli",
     "tuticorin": "thoothukudi",
     "villupuram": "viluppuram",
     "sivagangai": "sivaganga",
     "the nilgiris": "nilgiris",
     "ooty": "nilgiris",
     "nagercoil": "kanyakumari",
+    "kannyakumari": "kanyakumari",
+    "kanniyakumari": "kanyakumari",
     "tirupur": "tiruppur",
+    "thiruppur": "tiruppur",
+    "thirupur": "tiruppur",
     "thiruvallur": "tiruvallur",
     "thiruvarur": "tiruvarur",
     "thiruvannamalai": "tiruvannamalai",
+    "kancheepuram": "kanchipuram",
+    "vellore dist": "vellore",
 }
 
 ROAD_FACTOR = 1.25

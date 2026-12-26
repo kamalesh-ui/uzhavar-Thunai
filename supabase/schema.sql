@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS public.buyer_listings (
     offered_price_per_kg NUMERIC(10, 2) NOT NULL CHECK (offered_price_per_kg > 0),
     state TEXT NOT NULL DEFAULT 'Tamil Nadu',
     district TEXT NOT NULL,
+    location_area TEXT,
+    pickup_available BOOLEAN NOT NULL DEFAULT FALSE,
     conditions TEXT,
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'expired', 'closed')),
     expires_at TIMESTAMPTZ,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarCheck2, Check, Plus, Tractor, X } from 'lucide-react';
+import { ArrowLeft, CalendarCheck2, Check, Pencil, Plus, Tractor, X } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useLanguage } from '../contexts/LanguageContext';
 import { TAMIL_NADU_DISTRICTS } from '../types';
@@ -52,6 +52,11 @@ export function OwnerEquipmentPage() {
   const [fullDayRate, setFullDayRate] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editHourly, setEditHourly] = useState('');
+  const [editHalf, setEditHalf] = useState('');
+  const [editFull, setEditFull] = useState('');
+
   const loadData = async () => {
     setLoading(true);
     setError(null);
@@ -100,6 +105,44 @@ export function OwnerEquipmentPage() {
       setError(err instanceof Error ? err.message : 'Failed to add equipment.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const startEdit = (item: MyEquipment) => {
+    setEditingId(item.id);
+    setEditHourly(item.hourly_rate ? String(item.hourly_rate) : '');
+    setEditHalf(item.half_day_rate ? String(item.half_day_rate) : '');
+    setEditFull(item.full_day_rate ? String(item.full_day_rate) : '');
+  };
+
+  const handleSaveEdit = async (id: string) => {
+    setError(null);
+    try {
+      await apiRequest(`/api/equipment/listings/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          hourly_rate: editHourly ? Number(editHourly) : null,
+          half_day_rate: editHalf ? Number(editHalf) : null,
+          full_day_rate: editFull ? Number(editFull) : null,
+        }),
+      });
+      setEditingId(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update equipment.');
+    }
+  };
+
+  const handleToggleAvailable = async (item: MyEquipment) => {
+    setError(null);
+    try {
+      await apiRequest(`/api/equipment/listings/${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_available: !item.is_available }),
+      });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update availability.');
     }
   };
 
@@ -282,14 +325,93 @@ export function OwnerEquipmentPage() {
                       key={item.id}
                       className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm"
                     >
-                      <div className="font-semibold text-slate-900">
-                        {item.title} ({item.equipment_type})
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+                            <span>
+                              {item.title} ({item.equipment_type})
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                                item.is_available
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-200 text-slate-600'
+                              }`}
+                            >
+                              {item.is_available
+                                ? isTa ? 'கிடைக்கும்' : 'Available'
+                                : isTa ? 'நிறுத்தப்பட்டது' : 'Unavailable'}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-xs text-slate-600">
+                            {item.district} • Hr: {item.hourly_rate ? `₹${item.hourly_rate}` : '—'} •
+                            Half: {item.half_day_rate ? `₹${item.half_day_rate}` : '—'} • Full:{' '}
+                            {item.full_day_rate ? `₹${item.full_day_rate}` : '—'}
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(item)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            <span>{isTa ? 'திருத்து' : 'Edit'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAvailable(item)}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            {item.is_available
+                              ? isTa ? 'நிறுத்து' : 'Pause'
+                              : isTa ? 'இயக்கு' : 'Activate'}
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-600">
-                        {item.district} • Hr: {item.hourly_rate ? `₹${item.hourly_rate}` : '—'} •
-                        Half: {item.half_day_rate ? `₹${item.half_day_rate}` : '—'} • Full:{' '}
-                        {item.full_day_rate ? `₹${item.full_day_rate}` : '—'}
-                      </div>
+
+                      {editingId === item.id && (
+                        <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-200 pt-3">
+                          <input
+                            type="number"
+                            min="1"
+                            value={editHourly}
+                            onChange={(e) => setEditHourly(e.target.value)}
+                            placeholder={isTa ? 'மணி ₹' : 'Hr ₹'}
+                            className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            value={editHalf}
+                            onChange={(e) => setEditHalf(e.target.value)}
+                            placeholder={isTa ? 'அரை ₹' : 'Half ₹'}
+                            className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            value={editFull}
+                            onChange={(e) => setEditFull(e.target.value)}
+                            placeholder={isTa ? 'முழு ₹' : 'Full ₹'}
+                            className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdit(item.id)}
+                            className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+                          >
+                            {isTa ? 'சேமி' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                          >
+                            {isTa ? 'ரத்து' : 'Cancel'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

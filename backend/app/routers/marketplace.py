@@ -14,6 +14,8 @@ class BuyerListingCreate(BaseModel):
     offered_price_per_kg: float = Field(..., gt=0)
     state: str = Field(default="Tamil Nadu", max_length=100)
     district: str = Field(..., min_length=1, max_length=100)
+    location_area: str | None = Field(default=None, max_length=180)
+    pickup_available: bool = False
     conditions: str | None = Field(default=None, max_length=500)
     expires_at: datetime | None = None
 
@@ -21,6 +23,8 @@ class BuyerListingCreate(BaseModel):
 class BuyerListingUpdate(BaseModel):
     quantity_kg: float | None = Field(default=None, gt=0)
     offered_price_per_kg: float | None = Field(default=None, gt=0)
+    location_area: str | None = Field(default=None, max_length=180)
+    pickup_available: bool | None = None
     conditions: str | None = Field(default=None, max_length=500)
     status: Literal["active", "expired", "closed"] | None = None
     expires_at: datetime | None = None
@@ -45,10 +49,33 @@ def _format_user_code(role: str | None, user_id: str | None) -> str | None:
     return f"{prefix}-{user_id.replace('-', '')[:6].upper()}"
 
 
+def _get_buyer_deal_counts(client) -> dict[str, int]:
+    """Count accepted enquiries + verified sales per buyer_id for trust badges."""
+    counts: dict[str, int] = {}
+    try:
+        enq = client.table("enquiries").select("buyer_id").eq("status", "accepted").execute()
+        for r in enq.data or []:
+            bid = r.get("buyer_id")
+            if bid:
+                counts[bid] = counts.get(bid, 0) + 1
+    except Exception:
+        pass
+    try:
+        ver = client.table("price_submissions").select("buyer_id").eq("status", "verified").execute()
+        for r in ver.data or []:
+            bid = r.get("buyer_id")
+            if bid:
+                counts[bid] = counts.get(bid, 0) + 1
+    except Exception:
+        pass
+    return counts
+
+
 @router.get("/buyers")
 async def list_registered_buyers():
     """Public directory of registered buyers with their unique Buyer ID (no private phone leaked)."""
     client = get_supabase_admin()
+    deal_counts = _get_buyer_deal_counts(client)
     resp = (
         client.table("profiles")
         .select("id, full_name, district, is_verified, role")
@@ -66,6 +93,7 @@ async def list_registered_buyers():
                 "full_name": row.get("full_name") or "Buyer",
                 "district": row.get("district") or "",
                 "is_verified": bool(row.get("is_verified")),
+                "completed_deals": deal_counts.get(row["id"], 0),
             }
         )
     return {"buyers": buyers}
@@ -92,6 +120,7 @@ async def list_active_buyer_listings(
         query = query.gte("quantity_kg", min_quantity)
 
     resp = query.execute()
+    deal_counts = _get_buyer_deal_counts(client)
     now_iso = datetime.now(timezone.utc).isoformat()
     active_rows = []
     for row in resp.data or []:
@@ -99,6 +128,7 @@ async def list_active_buyer_listings(
         if expires_at and expires_at <= now_iso:
             continue
         row["buyer_code"] = _format_user_code("buyer", row.get("buyer_id"))
+        row["completed_deals"] = deal_counts.get(row.get("buyer_id"), 0)
         active_rows.append(row)
     return {"listings": active_rows}
 
@@ -133,7 +163,14 @@ async def create_listing(
         "status": "active",
         "expires_at": payload.expires_at.isoformat() if payload.expires_at else None,
     }
-    resp = client.table("buyer_listings").insert(record).execute()
+    extra = {
+        "location_area": payload.location_area.strip() if payload.location_area else None,
+        "pickup_available": payload.pickup_available,
+    }
+    try:
+        resp = client.table("buyer_listings").insert({**record, **extra}).execute()
+    except Exception:
+        resp = client.table("buyer_listings").insert(record).execute()
     if not resp.data:
         raise HTTPException(status_code=500, detail="Failed to create listing.")
     return {"listing": resp.data[0]}

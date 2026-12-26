@@ -5,6 +5,7 @@ from app.auth import get_supabase_admin
 from app.config import settings
 from app.routers.market_prices import get_market_prices
 from app.routers.profit import ProfitCalculateRequest, ProfitOptionInput, calculate_profit
+from app.routers.schemes import EligibilityProfile, SchemeQueryRequest, search_schemes
 from langgraph.graph import END, START, StateGraph
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ AgentName = Literal[
     "profit_recommendation",
     "equipment_rental",
     "verification",
+    "schemes_loans",
 ]
 
 
@@ -51,6 +53,15 @@ class AgentState(TypedDict):
 
 def _detect_intent_rule_based(query: str) -> AgentName:
     q = query.lower()
+    if any(
+        k in q
+        for k in [
+            "loan", "scheme", "subsidy", "kcc", "pm-kisan", "pmkisan", "pmfby", "kusum",
+            "insurance", "nabard", "bank", "கடன்", "திட்டம்", "மானியம்", "காப்பீடு",
+            "கூட்டுறவு", "kadan", "thittam", "maniyam", "kappidu",
+        ]
+    ):
+        return "schemes_loans"
     if any(k in q for k in ["லாப", "profit", "earn", "best", "அதிக லாபம்", "net", "laabam", "labam"]):
         return "profit_recommendation"
     if any(
@@ -152,7 +163,7 @@ def _extract_entities_with_gemini(query: str) -> dict[str, Any]:
             "possibly with minor speech-to-text typos like 'veet'->'wheat', 'vikram'/'vikra'->selling, "
             "'pakkathile'->near me, 'vilai'->price, 'vadagai'->rent, 'laabam'->profit). "
             "Extract JSON ONLY (no markdown) with keys: "
-            "selected_agent (one of: buyer_matching, market_intelligence, profit_recommendation, equipment_rental, verification), "
+            "selected_agent (one of: buyer_matching, market_intelligence, profit_recommendation, equipment_rental, verification, schemes_loans), "
             "crop (English commodity name or null), "
             "district (Tamil Nadu district in English or null), "
             "quantity_kg (number or null), "
@@ -169,6 +180,7 @@ def _extract_entities_with_gemini(query: str) -> dict[str, Any]:
             "profit_recommendation",
             "equipment_rental",
             "verification",
+            "schemes_loans",
         ):
             parsed["selected_agent"] = _detect_intent_rule_based(query)
         return parsed
@@ -309,6 +321,39 @@ def equipment_rental_agent(state: AgentState) -> dict[str, Any]:
             return {"tool_data": {"error": str(exc), "listings": []}}
 
     return {"tool_data": {"agent": "equipment_rental", "listings": listings}}
+
+
+def schemes_loans_agent(state: AgentState) -> dict[str, Any]:
+    """Retrieve official India & Tamil Nadu schemes / bank loans via Hybrid RAG + Eligibility Engine."""
+    res = search_schemes(
+        SchemeQueryRequest(
+            query=state.get("query") or "",
+            language="ta" if state.get("language", "ta") == "ta" else "en",
+            level="all",
+            profile=EligibilityProfile(state="Tamil Nadu"),
+        )
+    )
+    top = [
+        {
+            "id": s["id"],
+            "name_en": s["name_en"],
+            "name_ta": s["name_ta"],
+            "level": s["level"],
+            "benefits_en": s["benefits_en"],
+            "benefits_ta": s["benefits_ta"],
+            "eligibility": s["eligibility"]["status"],
+            "official_url": s["official_url"],
+        }
+        for s in (res.get("schemes") or [])[:3]
+    ]
+    return {
+        "tool_data": {
+            "agent": "schemes_loans",
+            "retrieval_mode": res.get("retrieval_mode"),
+            "top_schemes": top,
+            "ai_answer": res.get("ai_answer"),
+        }
+    }
 
 
 def verification_agent(state: AgentState) -> dict[str, Any]:
@@ -458,6 +503,26 @@ def synthesis_node(state: AgentState) -> dict[str, Any]:
                 else f"Found {len(items)} available equipment listing(s). Example: {top.get('title')} in {top.get('district')}."
             )
         }
+    if agent == "schemes_loans":
+        if data.get("ai_answer"):
+            return {"response_text": data["ai_answer"]}
+        top = (data.get("top_schemes") or [])[:1]
+        if top:
+            s = top[0]
+            return {
+                "response_text": (
+                    f"{s.get('name_ta')} - {s.get('benefits_ta')} மேலும் விவரம்: {s.get('official_url')}"
+                    if is_ta
+                    else f"{s.get('name_en')} - {s.get('benefits_en')} Official link: {s.get('official_url')}"
+                )
+            }
+        return {
+            "response_text": (
+                "அரசுத் திட்டங்கள் மற்றும் வங்கிக் கடன்களைப் பார்க்க 'Loans & Schemes' பக்கத்தைப் பயன்படுத்தவும்."
+                if is_ta
+                else "Open the Bank Loans & Govt Schemes page to explore eligible schemes."
+            )
+        }
     return {
         "response_text": (
             "உங்கள் விற்பனை விலையைப் பதிவு செய்ய 'விற்பனை விலை பதிவு' பக்கத்தைப் பயன்படுத்தவும். சந்தேகத்திற்குரிய பதிவுகள் நிர்வாகி ஆய்வுக்கு அனுப்பப்படும்."
@@ -475,6 +540,7 @@ def build_agent_graph():
     workflow.add_node("profit_recommendation", profit_recommendation_agent)
     workflow.add_node("equipment_rental", equipment_rental_agent)
     workflow.add_node("verification", verification_agent)
+    workflow.add_node("schemes_loans", schemes_loans_agent)
     workflow.add_node("synthesis", synthesis_node)
 
     workflow.add_edge(START, "router")
@@ -487,6 +553,7 @@ def build_agent_graph():
             "profit_recommendation": "profit_recommendation",
             "equipment_rental": "equipment_rental",
             "verification": "verification",
+            "schemes_loans": "schemes_loans",
         },
     )
     for node_name in (
@@ -495,6 +562,7 @@ def build_agent_graph():
         "profit_recommendation",
         "equipment_rental",
         "verification",
+        "schemes_loans",
     ):
         workflow.add_edge(node_name, "synthesis")
     workflow.add_edge("synthesis", END)

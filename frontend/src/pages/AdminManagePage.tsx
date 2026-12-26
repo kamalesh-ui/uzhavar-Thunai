@@ -14,11 +14,14 @@ interface OverviewStats {
 
 interface AdminUser {
   id: string;
+  user_code?: string;
   full_name: string;
   role: string;
   phone: string | null;
   district: string | null;
   is_verified: boolean;
+  complaint_count?: number;
+  completed_deals?: number;
 }
 
 interface AdminBuyerListing {
@@ -224,7 +227,24 @@ export function AdminManagePage() {
               className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
             >
               <div>
-                <div className="font-semibold text-slate-900">{u.full_name}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-900">{u.full_name}</span>
+                  {u.user_code && (
+                    <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                      {u.user_code}
+                    </span>
+                  )}
+                  {(u.complaint_count ?? 0) > 0 && (
+                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                      {u.complaint_count} {isTa ? 'புகார்' : u.complaint_count === 1 ? 'complaint' : 'complaints'}
+                    </span>
+                  )}
+                  {(u.completed_deals ?? 0) > 0 && (
+                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-800">
+                      {u.completed_deals} {isTa ? 'ஒப்பந்தம்' : u.completed_deals === 1 ? 'deal' : 'deals'}
+                    </span>
+                  )}
+                </div>
                 <div className="text-xs text-slate-600">
                   {u.role} · {u.district || '-'} · {u.phone || '-'}
                 </div>

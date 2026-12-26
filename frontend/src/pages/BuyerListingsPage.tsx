@@ -11,6 +11,8 @@ interface MyListing {
   quantity_kg: number;
   offered_price_per_kg: number;
   district: string;
+  location_area?: string | null;
+  pickup_available?: boolean;
   conditions: string | null;
   status: 'active' | 'expired' | 'closed';
   created_at: string;
@@ -46,6 +48,8 @@ export function BuyerListingsPage() {
   const [quantityKg, setQuantityKg] = useState('');
   const [pricePerKg, setPricePerKg] = useState('');
   const [district, setDistrict] = useState('');
+  const [locationArea, setLocationArea] = useState('');
+  const [pickupAvailable, setPickupAvailable] = useState(false);
   const [conditions, setConditions] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -82,12 +86,16 @@ export function BuyerListingsPage() {
           quantity_kg: Number(quantityKg),
           offered_price_per_kg: Number(pricePerKg),
           district,
+          location_area: locationArea.trim() || null,
+          pickup_available: pickupAvailable,
           conditions: conditions || null,
         }),
       });
       setCropName('');
       setQuantityKg('');
       setPricePerKg('');
+      setLocationArea('');
+      setPickupAvailable(false);
       setConditions('');
       await loadData();
     } catch (err) {
@@ -234,6 +242,30 @@ export function BuyerListingsPage() {
               </option>
             ))}
           </select>
+          <input
+            type="text"
+            value={locationArea}
+            onChange={(e) => setLocationArea(e.target.value)}
+            placeholder={
+              isTa
+                ? 'கடை / சந்தை இடம் (எ.கா. கோயம்பேடு மார்க்கெட்)'
+                : 'Shop / Market Area (e.g. Koyambedu Market)'
+            }
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+          />
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={pickupAvailable}
+              onChange={(e) => setPickupAvailable(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+            />
+            <span>
+              {isTa
+                ? 'பண்ணையிலிருந்தே எடுத்துச் செல்வேன் (₹0 போக்குவரத்து)'
+                : 'Farm-gate pickup available (₹0 transport)'}
+            </span>
+          </label>
           <textarea
             rows={2}
             value={conditions}
@@ -275,7 +307,13 @@ export function BuyerListingsPage() {
                           {item.crop_name} — ₹{item.offered_price_per_kg}/kg
                         </div>
                         <div className="text-xs text-slate-600">
-                          {item.quantity_kg} kg • {item.district} •{' '}
+                          {item.quantity_kg} kg • {item.district}
+                          {item.location_area ? ` (${item.location_area})` : ''} •{' '}
+                          {item.pickup_available ? (
+                            <span className="font-semibold text-emerald-700">
+                              {isTa ? 'பண்ணை பிக்அப்' : 'Farm Pickup'} •{' '}
+                            </span>
+                          ) : null}
                           <span className="uppercase">{item.status}</span>
                         </div>
                       </div>

@@ -22,6 +22,7 @@ const EXAMPLE_PROMPTS_TA = [
   'எனக்கு தக்காளி வாங்கும் வியாபாரிகளை காட்டு.',
   'எந்த சந்தையில் அதிக லாபம் கிடைக்கும்?',
   'எனக்கு ஒரு டிராக்டர் வாடகைக்கு வேண்டும்.',
+  'டிராக்டர் வாங்க கடன் அல்லது மானியம் உள்ளதா?',
   'நான் விற்ற விலையை பதிவு செய்ய வேண்டும்.',
 ];
 
@@ -30,6 +31,7 @@ const EXAMPLE_PROMPTS_EN = [
   'Show me buyers for tomato.',
   'Which market gives the highest profit?',
   'I need a tractor for rent.',
+  'What loan or subsidy is available for a tractor?',
   'I want to record my actual selling price.',
 ];
 

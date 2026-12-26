@@ -60,7 +60,38 @@ def list_users(current_user: dict = Depends(require_role("admin"))):
         .limit(200)
         .execute()
     )
-    return {"users": resp.data or []}
+    users = resp.data or []
+
+    # Attach complaint count & accepted-deal count per user (safe if complaints table not yet created)
+    complaint_counts: dict[str, int] = {}
+    try:
+        cmps = client.table("complaints").select("reported_user_id").execute().data or []
+        for c in cmps:
+            uid = c.get("reported_user_id")
+            if uid:
+                complaint_counts[uid] = complaint_counts.get(uid, 0) + 1
+    except Exception:
+        pass
+
+    deal_counts: dict[str, int] = {}
+    try:
+        enqs = client.table("enquiries").select("buyer_id").eq("status", "accepted").execute().data or []
+        for e in enqs:
+            uid = e.get("buyer_id")
+            if uid:
+                deal_counts[uid] = deal_counts.get(uid, 0) + 1
+    except Exception:
+        pass
+
+    prefix_map = {"buyer": "UT-B", "farmer": "UT-F", "equipment_owner": "UT-E", "admin": "UT-A"}
+    for u in users:
+        uid = u["id"]
+        pref = prefix_map.get(u.get("role") or "", "UT-U")
+        u["user_code"] = f"{pref}-{uid.replace('-', '')[:6].upper()}"
+        u["complaint_count"] = complaint_counts.get(uid, 0)
+        u["completed_deals"] = deal_counts.get(uid, 0)
+
+    return {"users": users}
 
 
 @router.patch("/users/{user_id}/verify")
