@@ -11,6 +11,10 @@ class UserVerifyUpdate(BaseModel):
     is_verified: bool
 
 
+class UserBlockUpdate(BaseModel):
+    is_blocked: bool
+
+
 class ListingStatusUpdate(BaseModel):
     status: Literal["active", "expired", "closed"]
 
@@ -53,13 +57,22 @@ def get_overview(current_user: dict = Depends(require_role("admin"))):
 @router.get("/users")
 def list_users(current_user: dict = Depends(require_role("admin"))):
     client = get_supabase_admin()
-    resp = (
-        client.table("profiles")
-        .select("id, full_name, role, phone, district, state, is_verified, created_at")
-        .order("created_at", desc=True)
-        .limit(200)
-        .execute()
-    )
+    try:
+        resp = (
+            client.table("profiles")
+            .select("id, full_name, role, phone, district, state, is_verified, is_blocked, created_at")
+            .order("created_at", desc=True)
+            .limit(200)
+            .execute()
+        )
+    except Exception:
+        resp = (
+            client.table("profiles")
+            .select("id, full_name, role, phone, district, state, is_verified, created_at")
+            .order("created_at", desc=True)
+            .limit(200)
+            .execute()
+        )
     users = resp.data or []
 
     # Attach complaint count & accepted-deal count per user (safe if complaints table not yet created)
@@ -110,6 +123,47 @@ async def set_user_verification(
         .eq("id", user_id)
         .execute()
     )
+    return {"user": resp.data[0] if resp.data else None}
+
+
+@router.patch("/users/{user_id}/block")
+def set_user_blocked(
+    user_id: str,
+    payload: UserBlockUpdate,
+    current_user: dict = Depends(require_role("admin")),
+):
+    if user_id == current_user["id"]:
+        raise HTTPException(status_code=400, detail="Admins cannot block their own account.")
+    client = get_supabase_admin()
+    existing = client.table("profiles").select("id, role").eq("id", user_id).maybe_single().execute()
+    if not existing.data:
+        raise HTTPException(status_code=404, detail="User not found.")
+    if existing.data.get("role") == "admin":
+        raise HTTPException(status_code=400, detail="Cannot block another admin account.")
+
+    resp = (
+        client.table("profiles")
+        .update({"is_blocked": payload.is_blocked, "updated_at": datetime.now(timezone.utc).isoformat()})
+        .eq("id", user_id)
+        .execute()
+    )
+
+    # Auto-close active buyer listings & pause equipment when blocked
+    if payload.is_blocked:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            client.table("buyer_listings").update(
+                {"status": "closed", "updated_at": now_iso}
+            ).eq("buyer_id", user_id).eq("status", "active").execute()
+        except Exception:
+            pass
+        try:
+            client.table("equipment_listings").update(
+                {"is_available": False, "updated_at": now_iso}
+            ).eq("owner_id", user_id).eq("is_available", True).execute()
+        except Exception:
+            pass
+
     return {"user": resp.data[0] if resp.data else None}
 
 

@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     district TEXT,
     village TEXT,
     is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    is_blocked BOOLEAN NOT NULL DEFAULT FALSE,
     user_code TEXT UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

@@ -11,6 +11,7 @@ export interface Profile {
   district: string | null;
   village: string | null;
   is_verified: boolean;
+  is_blocked?: boolean;
   created_at: string;
   updated_at: string;
 }

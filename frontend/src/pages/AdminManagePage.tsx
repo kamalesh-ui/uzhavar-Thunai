@@ -20,6 +20,7 @@ interface AdminUser {
   phone: string | null;
   district: string | null;
   is_verified: boolean;
+  is_blocked?: boolean;
   complaint_count?: number;
   completed_deals?: number;
 }
@@ -100,6 +101,18 @@ export function AdminManagePage() {
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Update failed.');
+    }
+  };
+
+  const toggleUserBlock = async (user: AdminUser) => {
+    try {
+      await apiRequest(`/api/admin/users/${user.id}/block`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_blocked: !user.is_blocked }),
+      });
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update block status.');
     }
   };
 
@@ -234,6 +247,11 @@ export function AdminManagePage() {
                       {u.user_code}
                     </span>
                   )}
+                  {u.is_blocked && (
+                    <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                      {isTa ? 'தடுக்கப்பட்டது' : 'Blocked'}
+                    </span>
+                  )}
                   {(u.complaint_count ?? 0) > 0 && (
                     <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">
                       {u.complaint_count} {isTa ? 'புகார்' : u.complaint_count === 1 ? 'complaint' : 'complaints'}
@@ -249,26 +267,42 @@ export function AdminManagePage() {
                   {u.role} · {u.district || '-'} · {u.phone || '-'}
                 </div>
               </div>
-              <button
-                onClick={() => toggleUserVerify(u)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium ${
-                  u.is_verified
-                    ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {u.is_verified ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4" />
-                    {isTa ? 'சரிபார்க்கப்பட்டது' : 'Verified'}
-                  </>
-                ) : (
-                  <>
-                    <ShieldOff className="h-4 w-4" />
-                    {isTa ? 'சரிபார்க்கவும்' : 'Mark Verified'}
-                  </>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => toggleUserVerify(u)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium ${
+                    u.is_verified
+                      ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {u.is_verified ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4" />
+                      {isTa ? 'சரிபார்க்கப்பட்டது' : 'Verified'}
+                    </>
+                  ) : (
+                    <>
+                      <ShieldOff className="h-4 w-4" />
+                      {isTa ? 'சரிபார்க்கவும்' : 'Mark Verified'}
+                    </>
+                  )}
+                </button>
+                {u.role !== 'admin' && (
+                  <button
+                    onClick={() => toggleUserBlock(u)}
+                    className={`rounded-xl px-3 py-2 text-xs font-semibold ${
+                      u.is_blocked
+                        ? 'bg-slate-900 text-white hover:bg-slate-800'
+                        : 'bg-red-50 text-red-700 hover:bg-red-100'
+                    }`}
+                  >
+                    {u.is_blocked
+                      ? isTa ? 'தடை நீக்கு' : 'Unblock'
+                      : isTa ? 'தடை செய்' : 'Block'}
+                  </button>
                 )}
-              </button>
+              </div>
             </div>
           ))}
         </div>

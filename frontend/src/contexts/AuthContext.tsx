@@ -44,6 +44,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .maybeSingle();
 
     if (!error && data) {
+      if ((data as Profile).is_blocked) {
+        await supabase.auth.signOut();
+        setProfile(null);
+        setUser(null);
+        setSession(null);
+        return;
+      }
       setProfile(data as Profile);
       return;
     }
@@ -122,8 +129,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     if (!supabase) return { error: 'Supabase is not configured.' };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return { error: error ? error.message : null };
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) return { error: error.message };
+    if (data.user) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('is_blocked')
+        .eq('id', data.user.id)
+        .maybeSingle();
+      if (prof?.is_blocked) {
+        await supabase.auth.signOut();
+        return { error: 'Your account has been suspended by an administrator.' };
+      }
+    }
+    return { error: null };
   };
 
   const signUp = async (params: SignUpParams) => {
